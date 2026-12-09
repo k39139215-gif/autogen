@@ -23,6 +23,7 @@ from typing import (
 )
 
 from pydantic import BaseModel, Field, TypeAdapter, create_model  # type: ignore
+from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 from typing_extensions import Literal
 
@@ -120,13 +121,15 @@ class ToolFunction(BaseModel):
 def type2description(k: str, v: Union[Annotated[Type[Any], str], Type[Any]]) -> str:
     # handles Annotated
     if hasattr(v, "__metadata__"):
-        retval = v.__metadata__[0]
-        if isinstance(retval, str):
-            return retval
-        else:
-            raise ValueError(f"Invalid description {retval} for parameter {k}, should be a string.")
-    else:
+        for item in v.__metadata__:
+            if isinstance(item, str):
+                return item
+            if isinstance(item, FieldInfo) and item.description:
+                return item.description
+            if hasattr(item, "description") and isinstance(item.description, str) and item.description:
+                return item.description
         return k
+    return k
 
 
 def get_parameter_json_schema(k: str, v: Any, default_values: Dict[str, Any]) -> Dict[str, Any]:

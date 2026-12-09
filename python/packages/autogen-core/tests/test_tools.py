@@ -589,3 +589,40 @@ async def test_func_tool_with_dataclass_conversion_failure() -> None:
 
     with pytest.raises(ValidationError, match="Field required"):
         await tool.run_json(test_input, CancellationToken())
+
+
+def test_type2description_fieldinfo_and_non_string_metadata() -> None:
+    from typing import Annotated
+
+    from autogen_core._function_utils import type2description
+    from pydantic import Field
+
+    class CustomConstraint:
+        pass
+
+    class DuckTypedDesc:
+        description = "Duck-typed description"
+
+    assert type2description("q", Annotated[str, "Direct string"]) == "Direct string"
+    assert type2description("q", Annotated[str, Field(description="SQL search term")]) == "SQL search term"
+    assert type2description("score", Annotated[float, CustomConstraint(), "Normalized score"]) == "Normalized score"
+    assert type2description("item", Annotated[int, CustomConstraint(), DuckTypedDesc()]) == "Duck-typed description"
+    assert type2description("plain", Annotated[int, CustomConstraint()]) == "plain"
+    assert type2description("unannotated", int) == "unannotated"
+
+
+def test_function_tool_with_annotated_field_description() -> None:
+    from typing import Annotated
+
+    from pydantic import Field
+
+    def search_db(
+        query: Annotated[str, Field(description="SQL search term")],
+        limit: Annotated[int, Field(default=10, description="Max rows to fetch")] = 10,
+    ) -> str:
+        return f"{query}:{limit}"
+
+    tool = FunctionTool(search_db, description="Search database")
+    schema = tool.schema
+    assert schema["parameters"]["properties"]["query"]["description"] == "SQL search term"
+    assert schema["parameters"]["properties"]["limit"]["description"] == "Max rows to fetch"
